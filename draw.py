@@ -141,6 +141,34 @@ def generate_slime(age=3, frame=0):
                 "BBBBBWWWWWWWWBBBBB"
             ],
             [
+                "BBBBBBWWWWWWBBBBBB",
+                "BBBBWWLLLLLLWWBBBB",
+                "BBBWXXXXEKXXXXWBBB",
+                "BBWXXXXXEEXXXXXWBB",
+                "BBWXXXXXXXXXXXXWBB",
+                "BWXXXBWXXXXBWXXXWB",
+                "BWXXXBBXXXXBBXXXWB",
+                "BWXXXXXXXXXXXXXXWB",
+                "BBWXXXXXXXXXXXXWBB",
+                "BBWDDXXXXXXXXDDWBB",
+                "BBBWWDDDDDDDDWWBBB",
+                "BBBBBWWWWWWWWBBBBB"
+            ],
+            [
+                "BBBBBBWWWWWWBBBBBB",
+                "BBBBWWLLLLLLWWBBBB",
+                "BBBWXXXXEKXXXXWBBB",
+                "BBWXXXXXEEXXXXXWBB",
+                "BBWXXXXXXXXXXXXWBB",
+                "BWXXXBWXXXXBWXXXWB",
+                "BWXXXBBXXXXBBXXXWB",
+                "BWXXXXXXXXXXXXXXWB",
+                "BBWXXXXXXXXXXXXWBB",
+                "BBWDDXXXXXXXXDDWBB",
+                "BBBWWDDDDDDDDWWBBB",
+                "BBBBBWWWWWWWWBBBBB"
+            ],
+            [
                 "BBBBBBBBBBBBBBBBBB",
                 "BBBBBWWWWWWWWBBBBB",
                 "BBBWWLLLLLLLLWWBBB",
@@ -213,21 +241,7 @@ def generate_slime(age=3, frame=0):
             [
                 "BBBBBBWWWWWWBBBBBB",
                 "BBBBWWLLLLLLWWBBBB",
-                "BBBWXXXXEEXXXXWBBB",
-                "BBWXXXXXEKXXXXXWBB",
-                "BBWXXXXXXXXXXXXWBB",
-                "BWXXXWBXXXXWBXXXWB",
-                "BWXXXBBXXXXBBXXXWB",
-                "BWXXXXXXXXXXXXXXWB",
-                "BBWXXXXXXXXXXXXWBB",
-                "BBWDDXXXXXXXXDDWBB",
-                "BBBWWDDDDDDDDWWBBB",
-                "BBBBBWWWWWWWWBBBBB"
-            ],
-            [
-                "BBBBBBWWWWWWBBBBBB",
-                "BBBBWWLLLLLLWWBBBB",
-                "BBBWXXXXEKXXXXWBBB",
+                "BBBWXXXXKEXXXXWBBB",
                 "BBWXXXXXEEXXXXXWBB",
                 "BBWXXXXXXXXXXXXWBB",
                 "BWXXXWBXXXXWBXXXWB",
@@ -241,7 +255,21 @@ def generate_slime(age=3, frame=0):
             [
                 "BBBBBBWWWWWWBBBBBB",
                 "BBBBWWLLLLLLWWBBBB",
-                "BBBWXXXXEKXXXXWBBB",
+                "BBBWXXXXKEXXXXWBBB",
+                "BBWXXXXXEEXXXXXWBB",
+                "BBWXXXXXXXXXXXXWBB",
+                "BWXXXWBXXXXWBXXXWB",
+                "BWXXXBBXXXXBBXXXWB",
+                "BWXXXXXXXXXXXXXXWB",
+                "BBWXXXXXXXXXXXXWBB",
+                "BBWDDXXXXXXXXDDWBB",
+                "BBBWWDDDDDDDDWWBBB",
+                "BBBBBWWWWWWWWBBBBB"
+            ],
+            [
+                "BBBBBBWWWWWWBBBBBB",
+                "BBBBWWLLLLLLWWBBBB",
+                "BBBWXXXXKEXXXXWBBB",
                 "BBWXXXXXEEXXXXXWBB",
                 "BBWXXXXXXXXXXXXWBB",
                 "BWXXXWBXXXXWBXXXWB",
@@ -655,7 +683,7 @@ def print_image(grid, window, x, y, nums, kon=0, age=3):
         "G": [random.choice([12, 20, 14, 22, 16, 24])],
         "Y": [random.choice([13, 21])]
     }
-    kon_colors = "XDRGYL"
+    kon_colors = "XDRGYW"
     for row in range(len(grid)):
         for col in range(len(grid[row])):
             if grid[row][col] == "K":

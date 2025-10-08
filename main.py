@@ -4,7 +4,7 @@ import json
 import math
 from datetime import datetime, timedelta
 
-from slime import Ko
+from slime import Ko, load_data, serializable
 
 COLORS = {
     "suno": (255, 211, 5),
@@ -17,11 +17,8 @@ COLORS = {
     "kon": (253, 184, 255)
 }
 
-def serializable(x):
-    try:
-        return x.__dict__
-    except:
-        return str(x)
+GRID_SQ_HEIGHT = 30
+GRID_SQ_WIDTH = 60
 
 def setup():
     try:
@@ -36,12 +33,7 @@ def setup():
             json.dump(data, open("data.json", "w"), default=serializable, indent=4)
 
 def all_ko():
-    try:
-        data = json.load(open("data.json", "r"))["ko"]
-    except:
-        return []
-    else:
-        return [Ko.from_dict(ko) for ko in data.values()]
+    return list(load_data()["ko"].values()) 
 
 def lighten(color):
     return tuple(int(255 - (255-i) * 4/5) for i in color)
@@ -55,14 +47,7 @@ def desaturate(color, times):
 def init_color(num, *args):
     curses.init_color(num, *[round(i/255*1000) for i in args])
 
-def relative_time(time):
-    negative = time < datetime.now()
-    
-    if negative:
-        diff = datetime.now() - time
-    else:
-        diff = time - datetime.now()
-        
+def parse_time(diff):
     if diff < timedelta(minutes=1):
         number = f"{diff.seconds}s"
     elif diff < timedelta(hours=1):
@@ -71,65 +56,108 @@ def relative_time(time):
         number = f"{diff.seconds // 3600}h"
     else:
         number = f"{diff.days}d"
+    return number
 
-    return f"{number} ago" if negative else f"in {number}"
+def relative_time(time1, time2=None):
+    now = datetime.now()
+    
+    # helper to format one timestamp relative to now
+    def single_rel(t):
+        if t < now:
+            diff = now - t
+            return f"{parse_time(diff)} ago", -1
+        else:
+            diff = t - now
+            return f"in {parse_time(diff)}", 1
 
-def draw_body(window, tab, frame, page):
-    match tab:
+    if time2 is None:
+        text, _ = single_rel(time1)
+        return text
+
+    # both provided — order them chronologically
+    t_early, t_late = sorted([time1, time2])
+
+    text1, dir1 = single_rel(t_early)
+    text2, dir2 = single_rel(t_late)
+
+    # same side of "now" (both past or both future)
+    if dir1 == dir2:
+        # both in the past → just return the later one
+        if dir1 == -1:
+            return text2
+        # both in the future → show the range
+        else:
+            return f"{text1} - {text2[3:]}"
+
+    # one before and one after now
+    return "now"
+
+def draw_body(window, current_tab, current_row, current_col, frame, page):
+    match current_tab:
         case 0:
             # each square is 50x25, starts from (2, 2)
-            height = 25
-            width = 50
-
-            rows = curses.LINES // height
-            cols = curses.COLS // width
             kos = all_ko()
 
+            rows = (curses.LINES - 10) // GRID_SQ_HEIGHT
+            cols = (curses.COLS - 10) // GRID_SQ_WIDTH
             cap = rows * cols
+
+            no_pages = math.ceil(len(kos) / cap)
+            nav = f"< page {page+1} of {no_pages} >"
+            window.addstr(curses.LINES - 4, (curses.COLS - len(nav)) // 2, nav)
+
             draw_height = 15
 
-            for i, ko in enumerate(kos[cap*(page-1):cap*page]):
-                start_row = height * (i // rows) + 2
-                start_col = width * (i % cols) + 2
+            for i, ko in enumerate(kos[cap*page:cap*(page+1)]):
+                start_row = GRID_SQ_HEIGHT * (i // rows) + 4
+                start_col = GRID_SQ_WIDTH * (i % cols) + 4
 
-                window.addstr(start_row, start_col, "┌")
-                window.addstr(start_row, start_col+width, "┐")
-                window.addstr(start_row+height, start_col, "└")
-                window.addstr(start_row+height, start_col+width, "┘")
+                if (i // rows) == current_row and (i % cols) == current_col:
+                    window.addstr(start_row, start_col, "┌")
+                    window.addstr(start_row, start_col+GRID_SQ_WIDTH, "┐")
+                    window.addstr(start_row+GRID_SQ_HEIGHT, start_col, "└")
+                    window.addstr(start_row+GRID_SQ_HEIGHT, start_col+GRID_SQ_WIDTH, "┘")
 
                 # draw the slime + name
-                ko.draw_slime(window, start_row + 1, start_col, frame, draw_height, width)
+                ko.draw_slime(window, start_row + 1, start_col, frame, draw_height, GRID_SQ_WIDTH)
 
                 name = ko.name()
-                window.addstr(start_row + draw_height + 2, start_col + (width - len(name)) // 2, name)
+                window.addstr(start_row + draw_height + 3, start_col + (GRID_SQ_WIDTH - len(name)) // 2, name)
 
                 # metrics
-                window.addstr(start_row + draw_height + 7, start_col + 2, "age", curses.A_BOLD)
-                window.addstr(start_row + draw_height + 8, start_col + 2, ko.age())
+                bottom_row = start_row + draw_height + 12
+                window.addstr(bottom_row, start_col + 2, "age", curses.A_BOLD)
+                window.addstr(bottom_row + 1, start_col + 2, ko.age())
 
-                if ko.pet.age:
-                    window.addstr(start_row + draw_height + 7, start_col + 14, "born", curses.A_BOLD)
-                    window.addstr(start_row + draw_height + 8, start_col + 14, relative_time(ko.pet.born))
+                if ko.pet["age"]:
+                    window.addstr(bottom_row, start_col + 17, "born", curses.A_BOLD)
+                    window.addstr(bottom_row + 1, start_col + 17, relative_time(ko.pet["born"]))
+                    window.clrtoeol()
 
                     if frame % 50 < 25:
-                        labels = ["last eaten", "last slept"]
-                        data = [relative_time(ko.pet.food), relative_time(ko.pet.sleep)]
+                        labels = ["sleeping since"] if ko.pet["asleep"] else ["last eaten", "last slept"]
+                        data = [relative_time(ko.pet["last_fed"]), relative_time(ko.pet["last_slept"])]
                     else:
-                        labels = ["feed", "sleep"]
-                        data = [relative_time(ko.pet.food + ko.eat_cycle()), relative_time(ko.pet.sleep + timedelta(hours=16))]
+                        labels = ["wake"] if ko.pet["asleep"] else ["feed", "sleep"]
+                        next_feed = ko.pet["last_fed"] + ko.eat_cycle()
+                        next_sleep = ko.pet["last_slept"] + timedelta(hours=16)
+                        data = [relative_time(next_sleep)] if ko.pet["asleep"] else [
+                            relative_time(next_feed, next_feed + timedelta(hours=4)), 
+                            relative_time(next_sleep, next_sleep + timedelta(hours=8))
+                        ]
                 else:
                     if frame % 50 < 25:
                         labels = ["conceived"]
-                        data = [relative_time(ko.pet.conceived)]
+                        data = [relative_time(ko.pet["conceived"])]
                     else:
                         labels = ["hatchable"]
-                        data = [relative_time(ko.pet.conceived + ko.hatch_time())]
+                        data = [relative_time(ko.pet["conceived"] + ko.hatch_time())]
 
                 for j in range(len(labels)):
-                    row = start_row + draw_height + 4
-                    window.addstr(row, start_col + j * 12 + 2, labels[j], curses.A_BOLD)
+                    row = start_row + draw_height + 7
+                    window.addstr(row, start_col + j * 15 + 2, labels[j], curses.A_BOLD)
                     window.clrtoeol()
-                    window.addstr(row + 1, start_col + j * 12 + 2, str(data[j]))
+                    window.addstr(row + 1, start_col + j * 15 + 2, str(data[j]))
                     window.clrtoeol()
 
                     for j in range(3):
@@ -137,14 +165,13 @@ def draw_body(window, tab, frame, page):
 
                 genes = "日月火水木金土气"
 
+                gene_bottom_row = start_row + draw_height + 13
+                gene_start_col = start_col + 35
                 for j, gene in enumerate(genes):
-                    window.addstr(start_row + draw_height + 9, start_col + j * 3 + 26, gene, curses.color_pair(100 + 15 * j) | curses.A_REVERSE)
-                    for k in range(ko.genes[j]):
-                        window.addstr(start_row + draw_height + 8 - k, start_col + j * 3 + 26, "  ", curses.color_pair(100 + 15 * j))
-
-            no_pages = math.ceil(len(kos) / cap)
-            nav = f"< page {page} of {no_pages} >"
-            window.addstr(curses.LINES-1, (curses.COLS - len(nav)) // 2, nav)
+                    window.addstr(gene_bottom_row, gene_start_col + j * 3, gene, curses.color_pair(100 + 15 * j) | curses.A_REVERSE)
+                    gene_name = list(ko.genes.keys())[j]
+                    for k in range(ko.genes[gene_name]):
+                        window.addstr(gene_bottom_row - k - 2, gene_start_col + j * 3, "  ", curses.color_pair(100 + 15 * j))
 
 def main(stdscr):
     setup() 
@@ -177,12 +204,17 @@ def main(stdscr):
     for i in range(100, 100 + len(COLORS) * 15):
         curses.init_pair(i, curses.COLOR_BLACK, i)
 
+    curses.init_pair(3, curses.COLOR_RED, curses.COLOR_BLACK)
+    curses.init_pair(4, curses.COLOR_GREEN, curses.COLOR_BLACK)
+
     frame = 0
 
     # navigation
     tabs = ["suli", "kili"]
     current_tab = 0
-    page = 1
+    current_row = 0
+    current_col = 0
+    page = 0
 
     while True:
         # draw
@@ -192,11 +224,40 @@ def main(stdscr):
             stdscr.addstr(0, start, " " + tab + "ko ", curses.A_NORMAL if i == current_tab else curses.A_REVERSE)
             stdscr.chgat(0, start + len(tab) + 1, 2, curses.A_UNDERLINE | (curses.A_NORMAL if i == current_tab else curses.A_REVERSE))
 
-        draw_body(stdscr, current_tab, frame, page)
+        stdscr.addstr(curses.LINES - 2, 0, "press ? for commands")
+
+        draw_body(stdscr, current_tab, current_row, current_col, frame, page)
 
         stdscr.refresh()
 
         # handle input
+        if current_tab == 0:
+            rows = (curses.LINES - 10) // GRID_SQ_HEIGHT
+            cols = (curses.COLS - 10) // GRID_SQ_WIDTH
+            pages = math.ceil(len(all_ko()) / (rows * cols))
+            selected = all_ko()[page*(rows*cols) + current_row*cols + current_col]
+        else:
+            rows = cols = pages = 1
+            selected = None
+
+        if current_tab == 0:
+            if selected.pet["age_up"]:
+                message = "this ko is ready to age up!"
+                color = 4 
+            elif selected.pet["fed_count"] == 5:
+                message = "this ko can age up soon! let it sleep for at least 12 hours to age up!"
+                color = 4
+            elif datetime.now() > selected.pet["last_fed"] + selected.eat_cycle():
+                message = "this ko is hungry! press f to feed it!"
+                color = 3
+            elif datetime.now() > selected.pet["last_slept"] + timedelta(hours=16):
+                message = "this ko is sleepy!"
+                color = 3
+            else:
+                message = "this ko is happy!"
+                color = 4
+        stdscr.addstr(curses.LINES-1, 0, message, color)
+
         key = stdscr.getch()
         if key and key != -1:
             match chr(key):
@@ -204,10 +265,47 @@ def main(stdscr):
                     break
                 case "1" | "2":
                     current_tab = int(chr(key)) - 1
-                    stdscr.clear()
+
+                # grid navigation
+                case "w":
+                    current_row = max(current_row - 1, 0)
+                case "s":
+                    current_row = min(current_row + 1, rows - 1)
+                case "a":
+                    current_col = max(current_col - 1, 0)
+                case "d":
+                    current_col = min(current_col + 1, cols - 1)
+
+                # pet care
+                case "h":
+                    if current_tab == 0:
+                        selected.hatch()
+                case "f":
+                    if current_tab == 0:
+                        selected.feed()
+                case "l":
+                    if current_tab == 0:
+                        selected.sleep()
+                case "w":
+                    if current_tab == 0:
+                        selected.wake()
+
                 case _:
-                    if key == curses.KEY_RESIZE:
-                        stdscr.clear()
+                    match key:
+                        case curses.KEY_RESIZE:
+                            stdscr.clear()
+
+                        # pages navigation
+                        case curses.KEY_UP:
+                            page = 0
+                        case curses.KEY_DOWN:
+                            page = pages - 1
+                        case curses.KEY_LEFT:
+                            page = max(page - 1, 0)
+                        case curses.KEY_RIGHT:
+                            page = min(page + 1, pages - 1)
+
+            stdscr.clear()
 
         time.sleep(1/60)
         frame += 1

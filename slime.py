@@ -1,39 +1,66 @@
-from collections import namedtuple
 import random
 import uuid
+import json
 from datetime import datetime, timedelta
-from draw import print_image, generate_slime 
+from draw import print_image, generate_slime
 
-Pet = namedtuple("Pet", ["food", "sleep", "age", "conceived", "born"])
-Combat = namedtuple("Combat", ["attack", "defense", "health"])
-Genes = namedtuple("Genes", ["suno", "mun", "seli", "telo", "kasi", "kiwen", "ma", "kon"])
+def serializable(x):
+    try:
+        return x.__dict__
+    except:
+        return str(x)
+
+def load_data():
+    try:
+        data = json.load(open("data.json", "r"))
+    except:
+        return {}
+    else:
+        for ko_id in data["ko"]:
+            data["ko"][ko_id] = Ko.from_dict(data["ko"][ko_id])
+        return data
+
+def mutator(func):
+    def wrapper(self, *args, **kwargs):
+        data = load_data()
+        func(self, *args, **kwargs)
+        data["ko"][self.id] = vars(self)
+        json.dump(data, open("data.json", "w"), default=serializable, indent=4)
+    return wrapper
 
 class Ko:
     def __init__(self, id, log, pet, combat, genes):
         self.id = id
-        self.log = log 
-        self.combat = combat
-        self.genes = genes
+        self.log = log
+        self.combat = combat  # dict
+        self.genes = genes    # dict
 
-        fixed = []
-        for i, attr in enumerate(pet):
+        # convert pet date strings to datetime where applicable
+        fixed = {}
+        for k, v in pet.items():
             try:
-                fixed.append(datetime.strptime(attr, "%Y-%m-%d %H:%M:%S.%f"))
+                fixed[k] = datetime.strptime(v, "%Y-%m-%d %H:%M:%S.%f")
             except:
-                fixed.append(attr)
-        self.pet = Pet(*fixed) 
+                fixed[k] = v
+        self.pet = fixed
 
     def age(self):
-        return ["egg", "baby", "child", "adult"][self.pet.age]
+        return ["egg", "baby", "child", "adult"][self.pet["age"]]
 
     def name(self):
         genes = self.genes
-        if not max(genes):
+        values = list(genes.values())
+        if not max(values[:7]):
             name = "ko ala"
+        elif min(values[:7]) == 5:
+            name = "ko ale"
         else:
-            primary_value, secondary_value = sorted(list(set(genes)), reverse=True)[:2]
-            primary = [i for i in genes._fields if getattr(genes, i) == primary_value]
-            secondary = [i for i in genes._fields if getattr(genes, i) == secondary_value]
+            unique_values = sorted(list(set(values[:7])), reverse=True)
+            primary_value = unique_values[0]
+            secondary_value = unique_values[1] if len(unique_values) > 1 else 0
+
+            primary = [k for k, v in genes.items() if v == primary_value]
+            secondary = [k for k, v in genes.items() if v == secondary_value]
 
             name = "ko"
             if len(primary) > 2:
@@ -47,74 +74,135 @@ class Ko:
                 name += f" ({secondary[0]})"
 
             colors = ["", "pimeja", "loje", "laso", "jelo", "walo"]
-            if genes.kon:
-                name += " " + colors[genes.kon]
+            if genes["kon"]:
+                name += " " + colors[genes["kon"]]
 
-        age = ["kili", "pi lili mute", "lili", "suli"][self.pet.age]
+        age = ["kili", "pi lili mute", "lili", "suli"][self.pet["age"]]
         name += f" ({age})"
-
         return name
 
     def stat_sum(self, skill=None):
         match skill:
             case "attack":
-                genes = [0, 2]
+                indices = ["suno", "seli"]
             case "defense":
-                genes = [1, 3]
+                indices = ["mun", "telo"]
             case "health":
-                genes = [4, 5, 6]
+                indices = ["kasi", "kiwen", "ma"]
             case _:
-                genes = range(8)
-        return sum([self.genes[i] for i in genes])
+                indices = list(self.genes.keys())
+        return sum([self.genes[i] for i in indices])
 
     def draw_slime(self, window, row, col, frame, height, width):
-        desaturation = 5 - round(sum(self.genes)/len(self.genes))
+        desaturation = 5 - round(sum(list(self.genes.values())[:7]) / len(self.genes))
         if desaturation == 5:
             color = [50]
         else:
-            primary = [i for i in range(8) if self.genes[i] == max(self.genes)]
+            max_val = max(list(self.genes.values())[:7])
+            primary = [i for i, v in enumerate(self.genes.values()) if v == max_val]
             color = [i * 5 + desaturation for i in primary]
-        grid = generate_slime(age=self.pet.age, frame=frame)
-        print_image(grid, window, row+height//2-len(grid)//2, col+width//2-len(grid[0]), color, kon=self.genes.kon, age=self.pet.age)
+
+        grid = generate_slime(age=self.pet["age"], frame=frame)
+        print_image(
+            grid,
+            window,
+            row + height // 2 - len(grid) // 2,
+            col + width // 2 - len(grid[0]),
+            color,
+            kon=self.genes["kon"],
+            age=self.pet["age"],
+        )
 
     def hatch_time(self):
         return (self.stat_sum() + 10) / 50 * timedelta(hours=5)
 
     def eat_cycle(self):
-        return (self.stat_sum() + 40)/80 * timedelta(hours=8)
+        return (self.stat_sum() + 40) / 80 * timedelta(hours=8)
+
+    @mutator
+    def hatch(self):
+        self.pet["born"] = datetime.now()
+        self.pet["age"] = 1
+
+    @mutator
+    def feed(self):
+        if datetime.now() > self.pet["last_fed"] + self.eat_cycle():
+            self.pet["last_fed"] = datetime.now()
+            self.pet["fed_count"] += 1
+
+    @mutator
+    def sleep(self):
+        if datetime.now() > self.pet["last_slept"] + timedelta(hours=16):
+            self.pet["last_slept"] = datetime.now()
+            self.pet["asleep"] = True
+            if self.pet["fed_count"] == 5:
+                self.pet["age_up"] = True
+
+    @mutator
+    def wake(self):
+        if datetime.now() > self.pet["last_slept"] + timedelta(hours=8):
+            self.pet["last_slept"] = datetime.now()
+            self.pet["asleep"] = False
 
     @classmethod
     def new(cls):
-        newpet = Pet(datetime.now(), datetime.now(), 0, datetime.now(), datetime.now())
-        newcombat = Combat(0, 0, 0)
-        newgenes = Genes(*[0 for _ in range(8)])
+        newpet = {
+            "last_fed": datetime.now(),
+            "fed_count": 0,
+            "last_slept": datetime.now(),
+            "asleep": False,
+            "age": 0,
+            "conceived": datetime.now() - timedelta(hours=1),
+            "born": None,
+            "age_up": False
+        }
+        newcombat = {"attack": 0, "defense": 0, "health": 0}
+        newgenes = {
+            "suno": 0,
+            "mun": 0,
+            "seli": 0,
+            "telo": 0,
+            "kasi": 0,
+            "kiwen": 0,
+            "ma": 0,
+            "kon": 0,
+        }
         return Ko(str(uuid.uuid4()), [(datetime.now(), "born")], newpet, newcombat, newgenes)
 
     @classmethod
     def from_dict(cls, dic):
-        obj = Ko(dic["id"], dic["log"], Pet(*dic["pet"]), Combat(*dic["combat"]), Genes(*dic["genes"]))
+        obj = Ko(
+            dic["id"],
+            dic["log"],
+            dic["pet"],
+            dic["combat"],
+            dic["genes"],
+        )
         return obj
 
     @classmethod
     def reproduce(cls, parents):
-        # genes
-        newgenes = [0] * 8
+        # average genes
+        keys = list(parents[0].genes.keys())
+        newgenes = {k: 0 for k in keys}
         for parent in parents:
-            for i, gene in enumerate(parent.genes):
-                newgenes[i] += gene
-        newgenes = [round(i/len(parents)) for i in newgenes]
-        
+            for k, v in parent.genes.items():
+                newgenes[k] += v
+        for k in newgenes:
+            newgenes[k] = round(newgenes[k] / len(parents))
+
         # mutation
         mutation_chance = 1 - 0.75 ** len(parents)
-        for i, gene in enumerate(newgenes):
+        for k in newgenes:
             if random.random() < mutation_chance:
+                gene = newgenes[k]
                 upwards = 1 - 0.1 * gene
-                upwards = min(1, upwards + newgenes[-1] * 0.05)
+                upwards = min(1, upwards + newgenes["kon"] * 0.05)
                 if random.random() < upwards:
-                    newgenes[i] = min(newgenes[i] + 1, 5)
+                    newgenes[k] = min(gene + 1, 5)
                 else:
-                    newgenes[i] = max(newgenes[i] - 1, 0)
+                    newgenes[k] = max(gene - 1, 0)
 
         ko = Ko.new()
-        ko.genes = Genes(*newgenes)
+        ko.genes = newgenes
         return ko
